@@ -6,6 +6,7 @@ VERSION=$1
 OS=linux
 TIMESTAMP="$(date +%Y%m%d)"
 AOT_BUILD_NEEDED=1
+MONO_BUILD_NEEDED=0
 ILSPYCMD_VERSION="latest"
 CORELIB_ARCHITECTURES=("x86" "x64" "arm" "arm64" "loongarch64" "riscv64")
 NATIVEAOT_ARCHITECTURES=("x64" "arm" "arm64" "loongarch64" "riscv64")
@@ -25,6 +26,7 @@ else
         CORELIB_ARCHITECTURES=("x86" "x64" "arm" "arm64")
         NATIVEAOT_ARCHITECTURES=("x64")
     fi
+    if [[ "${MAJOR_VERSION}" -lt 12 ]]; then MONO_BUILD_NEEDED=1; fi
     if [[ "${MAJOR_VERSION}" -lt 8 ]]; then
         OS=Linux
         ILSPYCMD_VERSION="8.2.0.7535"
@@ -62,9 +64,9 @@ CORE_ROOT_MONO="$(pwd)"/artifacts/tests/mono/"${OS}".x64.Release/Tests/Core_Root
 
 # Build everything in Release mode
 if [[ "$AOT_BUILD_NEEDED" -eq 1 ]]; then
-    ./build.sh Clr+$ALL_JITS_SUBSET+Clr.Aot+Libs+Mono -c Release --ninja -ci -p:OfficialBuildId="$TIMESTAMP"-99
+    ./build.sh Clr+$ALL_JITS_SUBSET+Clr.Aot+Libs$([ "$MONO_BUILD_NEEDED" -eq 1 ] && echo "+Mono") -c Release --ninja -ci -p:OfficialBuildId="$TIMESTAMP"-99
 else
-    ./build.sh Clr+$ALL_JITS_SUBSET+Libs+Mono -c Release --ninja -ci -p:OfficialBuildId="$TIMESTAMP"-99
+    ./build.sh Clr+$ALL_JITS_SUBSET+Libs$([ "$MONO_BUILD_NEEDED" -eq 1 ] && echo "+Mono") -c Release --ninja -ci -p:OfficialBuildId="$TIMESTAMP"-99
 fi
 
 # Build Checked JIT compilers (only Checked JITs are able to filter assembly for printing codegen)
@@ -85,13 +87,15 @@ if [ -d "${CORE_ROOT}"/ilc-published ]; then
     cp artifacts/bin/coreclr/"${OS}".x64.Checked/libclrjit*.so "${CORE_ROOT}"/ilc-published
 fi
 
-# Copy mono to CORE_ROOT_MONO
-mkdir -p "${CORE_ROOT_MONO}"
-cp -r "${CORE_ROOT}"/* "${CORE_ROOT_MONO}"
-cp -r artifacts/bin/mono/"${OS}".x64.Release/* "${CORE_ROOT_MONO}"
+if [[ "$MONO_BUILD_NEEDED" -eq 1 ]]; then
+    # Copy mono to CORE_ROOT_MONO
+    mkdir -p "${CORE_ROOT_MONO}"
+    cp -r "${CORE_ROOT}"/* "${CORE_ROOT_MONO}"
+    cp -r artifacts/bin/mono/"${OS}".x64.Release/* "${CORE_ROOT_MONO}"
 
-# Move CORE_ROOT_MONO to CORE_ROOT/mono
-mv "${CORE_ROOT_MONO}" "${CORE_ROOT}"/mono
+    # Move CORE_ROOT_MONO to CORE_ROOT/mono
+    mv "${CORE_ROOT_MONO}" "${CORE_ROOT}"/mono
+fi
 
 # Build CoreLib for each architecture
 mkdir "${CORE_ROOT}"/corelib
