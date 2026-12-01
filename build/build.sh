@@ -12,6 +12,10 @@ CORELIB_ARCHITECTURES=("x86" "x64" "arm" "arm64" "loongarch64" "riscv64")
 NATIVEAOT_ARCHITECTURES=("x64" "arm" "arm64" "loongarch64" "riscv64")
 ALL_JITS_SUBSET="Clr.AllJitsCommunity"
 
+# Older release tags pin packages that NuGet advisories published since then flag as vulnerable, and the runtime build
+# treats NuGet audit warnings as errors. These builds only produce CE's compiler artifacts, so skip the audit.
+export NuGetAudit=false
+
 if echo "${VERSION}" | grep -q 'trunk'; then
     VERSION=trunk-"$TIMESTAMP"
     BRANCH=main
@@ -27,6 +31,8 @@ else
         NATIVEAOT_ARCHITECTURES=("x64")
     fi
     if [[ "${MAJOR_VERSION}" -lt 12 ]]; then MONO_BUILD_NEEDED=1; fi
+    # ilspycmd 11.2+ needs a .NET 10 SDK to install, and 10.x targets net10.0; 9.1 is the last that runs on .NET 8/9.
+    if [[ "${MAJOR_VERSION}" -lt 10 ]]; then ILSPYCMD_VERSION="9.1.0.7988"; fi
     if [[ "${MAJOR_VERSION}" -lt 8 ]]; then
         OS=Linux
         ILSPYCMD_VERSION="8.2.0.7535"
