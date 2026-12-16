@@ -11,7 +11,6 @@ WASM_BUILD_NEEDED=1
 ILSPYCMD_VERSION="latest"
 CORELIB_ARCHITECTURES=("x86" "x64" "arm" "arm64" "loongarch64" "riscv64")
 NATIVEAOT_ARCHITECTURES=("x64" "arm" "arm64" "loongarch64" "riscv64")
-WASM_OSS=("browser" "wasi")
 ALL_JITS_SUBSET="Clr.AllJitsCommunity"
 
 # Older release tags pin packages that NuGet advisories published since then flag as vulnerable, and the runtime build
@@ -119,13 +118,9 @@ for ARCH in "${CORELIB_ARCHITECTURES[@]}"; do
 done
 
 if [[ "$WASM_BUILD_NEEDED" -eq 1 ]]; then
-    # Build WebAssembly CoreLib for each target OS
-    for WASM_OS in "${WASM_OSS[@]}"; do
-        cd "${DIR}"
-        ./build.sh -s clr.corelib -arch wasm -os "$WASM_OS" -c Release --ninja
-        mkdir -p "${CORE_ROOT}"/corelib/wasm/"$WASM_OS"
-        cp -r artifacts/bin/coreclr/"${WASM_OS}".wasm.Release/IL/* "${CORE_ROOT}"/corelib/wasm/"$WASM_OS"
-    done
+    ./build.sh -s clr.corelib -arch wasm -os wasi -c Release --ninja
+    mkdir -p "${CORE_ROOT}"/corelib/wasm
+    cp -r artifacts/bin/coreclr/wasi.wasm.Release/IL/* "${CORE_ROOT}"/corelib/wasm
 fi
 
 if [[ "$AOT_BUILD_NEEDED" -eq 1 ]]; then
@@ -140,12 +135,9 @@ if [[ "$AOT_BUILD_NEEDED" -eq 1 ]]; then
         cp -r artifacts/bin/coreclr/"${OS}"."$ARCH".Release/aotsdk/* "${CORE_ROOT}"/aotsdk/"$ARCH"
     done
     if [[ "$WASM_BUILD_NEEDED" -eq 1 ]]; then
-        for WASM_OS in "${WASM_OSS[@]}"; do
-            cd "${DIR}"
-            ./build.sh -s clr.nativeaotruntime+clr.nativeaotlibs -arch wasm -os "$WASM_OS" -c Release --ninja
-            mkdir -p "${CORE_ROOT}"/aotsdk/wasm/"$WASM_OS"
-            cp -r artifacts/bin/coreclr/"${WASM_OS}".wasm.Release/aotsdk/* "${CORE_ROOT}"/aotsdk/wasm/"$WASM_OS"
-        done
+        ./build.sh -s clr.nativeaotruntime+clr.nativeaotlibs -arch wasm -os wasi -c Release --ninja
+        mkdir -p "${CORE_ROOT}"/aotsdk/wasm
+        cp -r artifacts/bin/coreclr/wasi.wasm.Release/aotsdk/* "${CORE_ROOT}"/aotsdk/wasm
     fi
 fi
 
