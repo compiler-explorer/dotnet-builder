@@ -7,6 +7,7 @@ OS=linux
 TIMESTAMP="$(date +%Y%m%d)"
 AOT_BUILD_NEEDED=1
 MONO_BUILD_NEEDED=0
+WASM_BUILD_NEEDED=1
 ILSPYCMD_VERSION="latest"
 CORELIB_ARCHITECTURES=("x86" "x64" "arm" "arm64" "loongarch64" "riscv64")
 NATIVEAOT_ARCHITECTURES=("x64" "arm" "arm64" "loongarch64" "riscv64")
@@ -30,7 +31,10 @@ else
         CORELIB_ARCHITECTURES=("x86" "x64" "arm" "arm64")
         NATIVEAOT_ARCHITECTURES=("x64")
     fi
-    if [[ "${MAJOR_VERSION}" -lt 12 ]]; then MONO_BUILD_NEEDED=1; fi
+    if [[ "${MAJOR_VERSION}" -lt 12 ]]; then
+        MONO_BUILD_NEEDED=1
+        WASM_BUILD_NEEDED=0
+    fi
     # ilspycmd 11.2+ needs a .NET 10 SDK to install, and 10.x targets net10.0; 9.1 is the last that runs on .NET 8/9.
     if [[ "${MAJOR_VERSION}" -lt 10 ]]; then ILSPYCMD_VERSION="9.1.0.7988"; fi
     if [[ "${MAJOR_VERSION}" -lt 8 ]]; then
@@ -104,26 +108,37 @@ if [[ "$MONO_BUILD_NEEDED" -eq 1 ]]; then
 fi
 
 # Build CoreLib for each architecture
-mkdir "${CORE_ROOT}"/corelib
+mkdir -p "${CORE_ROOT}"/corelib
 
 for ARCH in "${CORELIB_ARCHITECTURES[@]}"; do
     cd "${DIR}"
     ./build.sh -s clr.corelib -arch "$ARCH" -c Release
-    mkdir "${CORE_ROOT}"/corelib/"$ARCH"
+    mkdir -p "${CORE_ROOT}"/corelib/"$ARCH"
     cp -r artifacts/bin/coreclr/"${OS}"."$ARCH".Release/IL/* "${CORE_ROOT}"/corelib/"$ARCH"
 done
+
+if [[ "$WASM_BUILD_NEEDED" -eq 1 ]]; then
+    ./build.sh -s clr.corelib -arch wasm -os wasi -c Release --ninja
+    mkdir -p "${CORE_ROOT}"/corelib/wasm
+    cp -r artifacts/bin/coreclr/wasi.wasm.Release/IL/* "${CORE_ROOT}"/corelib/wasm
+fi
 
 if [[ "$AOT_BUILD_NEEDED" -eq 1 ]]; then
     # Build NativeAOT sdk for each architecture
     if [ ! -d "${CORE_ROOT}"/aotsdk ]; then
-        mkdir "${CORE_ROOT}"/aotsdk
+        mkdir -p "${CORE_ROOT}"/aotsdk
     fi
     for ARCH in "${NATIVEAOT_ARCHITECTURES[@]}"; do
         cd "${DIR}"
         ./build.sh -s clr.nativeaotruntime+clr.nativeaotlibs -arch "$ARCH" -c Release --ninja
-        mkdir "${CORE_ROOT}"/aotsdk/"$ARCH"
+        mkdir -p "${CORE_ROOT}"/aotsdk/"$ARCH"
         cp -r artifacts/bin/coreclr/"${OS}"."$ARCH".Release/aotsdk/* "${CORE_ROOT}"/aotsdk/"$ARCH"
     done
+    if [[ "$WASM_BUILD_NEEDED" -eq 1 ]]; then
+        ./build.sh -s clr.nativeaotruntime+clr.nativeaotlibs -arch wasm -os wasi -c Release --ninja
+        mkdir -p "${CORE_ROOT}"/aotsdk/wasm
+        cp -r artifacts/bin/coreclr/wasi.wasm.Release/aotsdk/* "${CORE_ROOT}"/aotsdk/wasm
+    fi
 fi
 
 # Runtime build is done, now build the DisassemblyLoader
